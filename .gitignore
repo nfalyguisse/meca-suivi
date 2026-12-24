@@ -1,15 +1,17 @@
-# ===== Common =====
-./claude
+# ===== Commun =====
+# Claude Code (racine, API et front)
+.claude/
 
-# Dependencies
+
+# Dépendances
 node_modules/
 
-# Environment files (secrets)
+# Fichiers d'environnement (secrets)
 .env
 .env.*
 !.env.example
 
-# Logs
+# Journaux
 *.log
 npm-debug.log*
 pnpm-debug.log*
@@ -17,14 +19,14 @@ yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
 
-# TypeScript build cache
+# Cache de compilation TypeScript
 *.tsbuildinfo
 
-# System files
+# Fichiers système
 .DS_Store
 Thumbs.db
 
-# IDEs and editors
+# IDE et éditeurs
 .idea/
 .project
 .classpath
@@ -41,9 +43,6 @@ Thumbs.db
 !**/.vscode/launch.json
 !**/.vscode/extensions.json
 !**/.vscode/mcp.json
-
-# Claude Code (personal settings)
-**/.claude/settings.local.json
 
 # ===== Front (Angular) =====
 /meca-suivi-front/dist/
@@ -73,5 +72,5 @@ Thumbs.db
 /meca-suivi-api/**/*.seed
 /meca-suivi-api/**/*.pid.lock
 
-# Diagnostic reports (https://nodejs.org/api/report.html)
+# Rapports de diagnostic (https://nodejs.org/api/report.html)
 /meca-suivi-api/**/report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
