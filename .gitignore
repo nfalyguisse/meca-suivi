@@ -1,0 +1,76 @@
+# ===== Common =====
+
+# Dependencies
+node_modules/
+
+# Environment files (secrets)
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# System files
+.DS_Store
+Thumbs.db
+
+# IDEs and editors
+.idea/
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+.history/
+
+# Visual Studio Code
+**/.vscode/*
+!**/.vscode/settings.json
+!**/.vscode/tasks.json
+!**/.vscode/launch.json
+!**/.vscode/extensions.json
+!**/.vscode/mcp.json
+
+# Claude Code (personal settings)
+**/.claude/settings.local.json
+
+# ===== Front (Angular) =====
+/meca-suivi-front/dist/
+/meca-suivi-front/tmp/
+/meca-suivi-front/out-tsc/
+/meca-suivi-front/bazel-out/
+/meca-suivi-front/.angular/cache/
+/meca-suivi-front/coverage/
+/meca-suivi-front/typings/
+/meca-suivi-front/connect.lock
+/meca-suivi-front/libpeerconnection.log
+/meca-suivi-front/.env*
+/meca-suivi-front/**/.sass-cache/
+/meca-suivi-front/**/__screenshots__/
+
+# ===== API (NestJS) =====
+/meca-suivi-api/dist/
+/meca-suivi-api/build/
+/meca-suivi-api/coverage/
+/meca-suivi-api/.nyc_output/
+/meca-suivi-api/logs/
+/meca-suivi-api/pids/
+/meca-suivi-api/.env*
+/meca-suivi-api/**/.temp
+/meca-suivi-api/**/.tmp
+/meca-suivi-api/**/*.pid
+/meca-suivi-api/**/*.seed
+/meca-suivi-api/**/*.pid.lock
+
+# Diagnostic reports (https://nodejs.org/api/report.html)
+/meca-suivi-api/**/report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
