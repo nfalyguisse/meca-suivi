@@ -1,0 +1,10 @@
+// Schéma de la base MecaSuivi. Les modèles seront ajoutés à l'étape suivante.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}

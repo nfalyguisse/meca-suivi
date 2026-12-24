@@ -61,11 +61,13 @@ Thumbs.db
 # ===== API (NestJS) =====
 /meca-suivi-api/dist/
 /meca-suivi-api/build/
+/meca-suivi-api/src/generated/
 /meca-suivi-api/coverage/
 /meca-suivi-api/.nyc_output/
 /meca-suivi-api/logs/
 /meca-suivi-api/pids/
 /meca-suivi-api/.env*
+!/meca-suivi-api/.env.example
 /meca-suivi-api/**/.temp
 /meca-suivi-api/**/.tmp
 /meca-suivi-api/**/*.pid
