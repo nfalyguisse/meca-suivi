@@ -1,0 +1,68 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+} from '@nestjs/common';
+import { garageIdSchema } from '../garages/garages.schemas.js';
+import type { UserDetails } from './users.repository.js';
+import {
+  createUserSchema,
+  updateUserSchema,
+  userIdSchema,
+  type CreateUser,
+  type UpdateUser,
+} from './users.schemas.js';
+import { UsersService } from './users.service.js';
+
+// TODO : routes ouvertes à tous tant que la connexion (Epic 1) n'existe pas.
+// Il faudra ensuite les réserver au gérant connecté, dans son garage.
+@Controller('garages/:garageId/users')
+export class UsersController {
+  constructor(private readonly users: UsersService) {}
+
+  @Post()
+  create(
+    @Param('garageId', { schema: garageIdSchema }) garageId: string,
+    @Body({ schema: createUserSchema }) body: CreateUser,
+  ): Promise<UserDetails> {
+    return this.users.create(garageId, body);
+  }
+
+  @Get()
+  findAll(
+    @Param('garageId', { schema: garageIdSchema }) garageId: string,
+  ): Promise<UserDetails[]> {
+    return this.users.findAll(garageId);
+  }
+
+  @Get(':id')
+  findOne(
+    @Param('garageId', { schema: garageIdSchema }) garageId: string,
+    @Param('id', { schema: userIdSchema }) id: string,
+  ): Promise<UserDetails> {
+    return this.users.findOne(garageId, id);
+  }
+
+  @Patch(':id')
+  update(
+    @Param('garageId', { schema: garageIdSchema }) garageId: string,
+    @Param('id', { schema: userIdSchema }) id: string,
+    @Body({ schema: updateUserSchema }) body: UpdateUser,
+  ): Promise<UserDetails> {
+    return this.users.update(garageId, id, body);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  remove(
+    @Param('garageId', { schema: garageIdSchema }) garageId: string,
+    @Param('id', { schema: userIdSchema }) id: string,
+  ): Promise<void> {
+    return this.users.remove(garageId, id);
+  }
+}

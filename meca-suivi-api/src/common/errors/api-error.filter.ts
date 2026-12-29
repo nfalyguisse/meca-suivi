@@ -53,12 +53,12 @@ export class ApiErrorFilter implements ExceptionFilter {
 
     if (body.statusCode >= 500) {
       this.logger.error(`${summary}\n${inspect(error, { depth: 6 })}`);
-    } else if (error instanceof HttpException) {
+    } else if (error instanceof HttpException && !error.cause) {
       const reason =
         error instanceof ValidationException ? error.details : error.message;
       this.logger.debug(`${summary} : ${reason}`);
     } else {
-      // Erreur de la base ou du lecteur de requêtes, traduite en erreur 4xx
+      // Erreur technique traduite en erreur 4xx, par exemple un doublon
       this.logger.debug(`${summary}\n${inspect(error, { depth: 6 })}`);
     }
   }

@@ -13,6 +13,28 @@ interface DatabaseCause {
 const RESTRICT_VIOLATION = '23001';
 
 /**
+ * Remplace l'erreur générique de doublon par un message précis. À utiliser
+ * quand une seule valeur unique peut être en cause. La base garantit
+ * l'unicité, même si deux demandes arrivent en même temps.
+ */
+export async function rejectDuplicate<T>(
+  operation: Promise<T>,
+  { errorCode, message }: { errorCode: string; message: string },
+): Promise<T> {
+  try {
+    return await operation;
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    ) {
+      throw new ConflictException(message, { errorCode, cause: error });
+    }
+    throw error;
+  }
+}
+
+/**
  * Traduit les erreurs de la base que l'utilisateur peut provoquer.
  * Les autres révèlent un défaut de l'API : elles restent des erreurs 500.
  */
