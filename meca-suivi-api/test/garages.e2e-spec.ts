@@ -1,111 +1,110 @@
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
-import { PrismaModule } from '../src/prisma/prisma.module.js';
+import type { INestApplication } from '@nestjs/common';
+import type { App } from 'supertest/types.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { createTestApp, signInAs } from './test-app.js';
 
-const UNKNOWN_ID = '00000000-0000-7000-8000-000000000000';
+type Client = Awaited<ReturnType<typeof signInAs>>;
 
 describe('Garages (e2e)', () => {
   let app: INestApplication<App>;
-
-  const post = (body: object) =>
-    request(app.getHttpServer()).post('/garages').send(body);
-  const get = (id: string) =>
-    request(app.getHttpServer()).get(`/garages/${id}`);
-  const patch = (id: string, body: object) =>
-    request(app.getHttpServer()).patch(`/garages/${id}`).send(body);
+  let prisma: PrismaService;
+  let admin: Client;
+  let url: string;
+  let otherUrl: string;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule, PrismaModule],
-    }).compile();
-    app = moduleRef.createNestApplication();
-    await app.init();
+    app = await createTestApp();
+    prisma = app.get(PrismaService);
   });
 
-  // Les autres fichiers de tests peuvent laisser des données liées aux garages
   beforeEach(async () => {
-    await app.get(PrismaService).$executeRaw`TRUNCATE garages CASCADE`;
+    await prisma.$executeRaw`TRUNCATE garages CASCADE`;
+    const garage = await prisma.garage.create({
+      data: { name: 'Garage', city: 'Lyon', phone: '0102030405' },
+    });
+    const other = await prisma.garage.create({
+      data: { name: 'Autre garage', siret: '12345678900012' },
+    });
+    url = `/garages/${garage.id}`;
+    otherUrl = `/garages/${other.id}`;
+    admin = await signInAs(app, garage.id, 'GARAGE_ADMIN', 'a@example.com');
   });
 
   afterAll(async () => {
     await app?.close();
   });
 
-  it('should create a garage with cleaned values, then read it', async () => {
-    const created = await post({
+  it('should update only the given fields, clean them and clear those set to null', async () => {
+    const { body: garage } = await admin.http.get(url);
+
+    const updated = await admin.http.patch(url).send({
       name: '  Garage du Port ',
-      siret: '123 456 789 00012',
-      postalCode: '13002',
+      siret: '999 456 789 00012',
       email: 'Contact@Garage.FR',
-    });
-
-    expect(created.status).toBe(201);
-    expect(created.body).toEqual({
-      id: expect.any(String),
-      name: 'Garage du Port',
-      siret: '12345678900012',
-      address: null,
-      postalCode: '13002',
-      city: null,
       phone: null,
-      email: 'contact@garage.fr',
     });
-
-    const found = await get(created.body.id);
-    expect(found.status).toBe(200);
-    expect(found.body).toEqual(created.body);
-  });
-
-  it('should update only the given fields and clear those set to null', async () => {
-    const { body: garage } = await post({
-      name: 'Garage',
-      city: 'Lyon',
-      phone: '0102030405',
-    });
-
-    const updated = await patch(garage.id, { city: 'Paris', phone: null });
 
     expect(updated.status).toBe(200);
-    expect(updated.body).toEqual({ ...garage, city: 'Paris', phone: null });
+    expect(updated.body).toEqual({
+      ...garage,
+      name: 'Garage du Port',
+      siret: '99945678900012',
+      email: 'contact@garage.fr',
+      phone: null,
+    });
+    expect((await admin.http.get(url)).body).toEqual(updated.body);
   });
 
-  it('should refuse a SIRET already used, on creation and update', async () => {
-    const siret = '12345678900012';
-    await post({ name: 'Premier', siret });
-    const { body: other } = await post({ name: 'Second' });
-    const conflict = {
+  it('should refuse a SIRET already used', async () => {
+    const response = await admin.http
+      .patch(url)
+      .send({ siret: '12345678900012' });
+
+    expect(response.body).toEqual({
       statusCode: 409,
       code: 'SIRET_ALREADY_EXISTS',
       message: 'Un garage utilise déjà ce SIRET.',
-    };
-
-    expect((await post({ name: 'Copie', siret })).body).toEqual(conflict);
-    expect((await patch(other.id, { siret })).body).toEqual(conflict);
+    });
   });
 
   it('should refuse invalid data', async () => {
-    const response = await post({
-      siret: '123',
-      postalCode: '1300',
-      email: 'contact',
-    });
+    const response = await admin.http
+      .patch(url)
+      .send({ siret: '123', postalCode: '1300', email: 'contact' });
 
     expect(response.status).toBe(400);
     expect(response.body.fields.toSorted()).toEqual([
       'email',
-      'name',
       'postalCode',
       'siret',
     ]);
   });
 
-  it('should answer 404 for an unknown garage and 400 for a malformed id', async () => {
-    expect((await get(UNKNOWN_ID)).body.code).toBe('GARAGE_NOT_FOUND');
-    expect((await patch(UNKNOWN_ID, { name: 'X' })).status).toBe(404);
-    expect((await get('abc')).status).toBe(400);
+  it('should let staff read their garage without changing it', async () => {
+    const { garageId } = await prisma.user.findUniqueOrThrow({
+      where: { id: admin.id },
+    });
+    const staff = await signInAs(
+      app,
+      garageId,
+      'GARAGE_STAFF',
+      's@example.com',
+    );
+
+    expect((await staff.http.get(url)).status).toBe(200);
+    const refused = await staff.http.patch(url).send({ name: 'Pirate' });
+    expect(refused.body).toEqual({
+      statusCode: 403,
+      code: 'FORBIDDEN',
+      message: "Vous n'avez pas accès à cette ressource.",
+    });
+    expect((await admin.http.get(url)).body.name).toBe('Garage');
+  });
+
+  it('should keep another garage out of reach, even for an admin', async () => {
+    expect((await admin.http.get(otherUrl)).status).toBe(403);
+    expect(
+      (await admin.http.patch(otherUrl).send({ name: 'Pirate' })).status,
+    ).toBe(403);
   });
 });

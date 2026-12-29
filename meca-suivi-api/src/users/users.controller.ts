@@ -1,3 +1,4 @@
+import { Can } from '@nestjs/authorization';
 import {
   Body,
   Controller,
@@ -8,6 +9,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { GaragePolicy, targetGarage } from '../garages/garage.policy.js';
 import { garageIdSchema } from '../garages/garages.schemas.js';
 import type { UserDetails } from './users.repository.js';
 import {
@@ -19,9 +21,9 @@ import {
 } from './users.schemas.js';
 import { UsersService } from './users.service.js';
 
-// TODO : routes ouvertes à tous tant que la connexion (Epic 1) n'existe pas.
-// Il faudra ensuite les réserver au gérant connecté, dans son garage.
+// Réservé au gérant, pour l'équipe de son garage
 @Controller('garages/:garageId/users')
+@Can(GaragePolicy, 'manage', targetGarage)
 export class UsersController {
   constructor(private readonly users: UsersService) {}
 

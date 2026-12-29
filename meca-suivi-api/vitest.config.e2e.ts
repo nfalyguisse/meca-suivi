@@ -12,7 +12,10 @@ export default defineConfig({
     root: './',
     include: ['**/*.e2e-spec.ts'],
     globalSetup: './test/setup-database.ts',
-    env: { DATABASE_URL: testDatabaseUrl.href },
+    env: {
+      DATABASE_URL: testDatabaseUrl.href,
+      JWT_SECRET: 'secret-reserve-aux-tests-automatises',
+    },
     // Les fichiers partagent la même base : ils s'exécutent l'un après l'autre
     fileParallelism: false,
   },

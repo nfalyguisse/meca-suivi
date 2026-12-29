@@ -21,9 +21,12 @@ export interface ApiErrorBody {
   fields?: string[];
 }
 
+// Nos codes sont en majuscules, ceux des paquets NestJS en minuscules
+const OWN_ERROR_CODE = /^[A-Z][A-Z0-9_]*$/;
+
 /**
  * Donne le même format à toutes les erreurs. Un message n'est renvoyé que s'il
- * accompagne un `errorCode`, donc s'il a été écrit pour l'utilisateur. Les
+ * accompagne un de nos `errorCode`, donc s'il a été écrit pour l'utilisateur. Les
  * autres sont remplacés par un message par défaut et restent dans les logs.
  */
 @Catch()
@@ -92,11 +95,13 @@ function isRequestError(error: unknown): error is { statusCode: number } {
 
 function toBody(exception: HttpException): ApiErrorBody {
   const statusCode = exception.getStatus();
+  const { errorCode = '' } = exception;
+  const isOwnError = OWN_ERROR_CODE.test(errorCode);
   return {
     statusCode,
-    code: exception.errorCode ?? HttpStatus[statusCode] ?? 'UNKNOWN_ERROR',
+    code: isOwnError ? errorCode : (HttpStatus[statusCode] ?? 'UNKNOWN_ERROR'),
     message:
-      exception.errorCode && statusCode < 500
+      isOwnError && statusCode < 500
         ? exception.message
         : getDefaultMessage(statusCode),
     ...(exception instanceof ValidationException && {

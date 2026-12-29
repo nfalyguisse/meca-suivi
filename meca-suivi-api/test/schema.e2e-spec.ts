@@ -206,7 +206,14 @@ describe('Database constraints (e2e)', () => {
   it('should reject a refresh token linked to two accounts', async () => {
     await expect(
       prisma.refreshToken.create({
-        data: { userId, ownerId, tokenHash: 'r1', expiresAt },
+        data: {
+          userId,
+          ownerId,
+          tokenHash: 'r1',
+          familyId: 'f1',
+          expiresAt,
+          familyExpiresAt: expiresAt,
+        },
       }),
     ).rejects.toThrow('refresh_tokens_account_check');
   });

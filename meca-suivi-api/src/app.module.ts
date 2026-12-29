@@ -4,6 +4,7 @@ import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AuthModule } from './auth/auth.module.js';
 import { ApiErrorFilter } from './common/errors/api-error.filter.js';
 import { ValidationException } from './common/validation/validation.exception.js';
 import { GaragesModule } from './garages/garages.module.js';
@@ -17,6 +18,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
+    AuthModule,
     GaragesModule,
     UsersModule,
     VehiclesModule,

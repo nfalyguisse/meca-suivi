@@ -1,4 +1,3 @@
-import { PasswordHasher } from '@nestjs/authentication';
 import { Module } from '@nestjs/common';
 import { GaragesModule } from '../garages/garages.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
@@ -9,10 +8,6 @@ import { UsersService } from './users.service.js';
 @Module({
   imports: [PrismaModule, GaragesModule],
   controllers: [UsersController],
-  providers: [
-    UsersService,
-    UsersRepository,
-    { provide: PasswordHasher, useFactory: () => new PasswordHasher() },
-  ],
+  providers: [UsersService, UsersRepository],
 })
 export class UsersModule {}

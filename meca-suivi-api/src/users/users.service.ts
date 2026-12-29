@@ -16,7 +16,7 @@ import type { CreateUser, UpdateUser } from './users.schemas.js';
 // Ne correspond à aucun mot de passe possible
 const DISABLED_PASSWORD = '!';
 
-const DUPLICATES = {
+export const USER_DUPLICATES = {
   users_email_key: {
     errorCode: 'EMAIL_ALREADY_EXISTS',
     message: 'Cet email est déjà utilisé.',
@@ -36,7 +36,7 @@ export class UsersService {
     const passwordHash = await this.passwordHasher.hash(data.password);
     return rejectDuplicate(
       this.users.create(garageId, data, passwordHash),
-      DUPLICATES,
+      USER_DUPLICATES,
     );
   }
 
@@ -64,7 +64,7 @@ export class UsersService {
           : data,
         ensureAdminRemains,
       ),
-      DUPLICATES,
+      USER_DUPLICATES,
     );
     return ensureFound(updated);
   }

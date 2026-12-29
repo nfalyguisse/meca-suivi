@@ -1,3 +1,4 @@
+import { Public } from '@nestjs/authentication';
 import {
   Body,
   ConflictException,
@@ -24,6 +25,7 @@ const vehicleSchema = z.object({
 });
 
 // Contrôleur réservé aux tests : il provoque chaque type d'erreur
+@Public()
 @Controller('test-errors')
 class ErrorsController {
   constructor(private readonly prisma: PrismaService) {}

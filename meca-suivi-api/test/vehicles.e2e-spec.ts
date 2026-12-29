@@ -1,28 +1,26 @@
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
-import { PrismaModule } from '../src/prisma/prisma.module.js';
+import type { INestApplication } from '@nestjs/common';
+import type { App } from 'supertest/types.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { createTestApp, signInAs } from './test-app.js';
 
 const UNKNOWN_ID = '00000000-0000-7000-8000-000000000000';
 const VIN = 'VF1RFB00X56789012';
 
 describe('Vehicles (e2e)', () => {
   let app: INestApplication<App>;
+  let staff: Awaited<ReturnType<typeof signInAs>>;
 
-  const http = () => request(app.getHttpServer());
+  const http = () => staff.http;
   const post = (body: object) => http().post('/vehicles').send(body);
   const patch = (id: string, body: object) =>
     http().patch(`/vehicles/${id}`).send(body);
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule, PrismaModule],
-    }).compile();
-    app = moduleRef.createNestApplication();
-    await app.init();
+    app = await createTestApp();
+    const prisma = app.get(PrismaService);
+    await prisma.$executeRaw`TRUNCATE garages CASCADE`;
+    const garage = await prisma.garage.create({ data: { name: 'Garage' } });
+    staff = await signInAs(app, garage.id, 'GARAGE_STAFF', 's@example.com');
   });
 
   beforeEach(async () => {

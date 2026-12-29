@@ -1,3 +1,4 @@
+import { Can } from '@nestjs/authorization';
 import {
   Body,
   Controller,
@@ -19,8 +20,11 @@ import {
 } from './vehicles.schemas.js';
 import { VehiclesService } from './vehicles.service.js';
 
-// TODO : routes ouvertes à tous tant que la connexion (Epic 1) n'existe pas.
+// Ouvert à toute personne connectée : le véhicule est partagé entre garages.
+// TODO : quand les clients existeront, réserver la modification aux garages
+// qui suivent le véhicule.
 @Controller('vehicles')
+@Can.Anyone()
 export class VehiclesController {
   constructor(private readonly vehicles: VehiclesService) {}
 

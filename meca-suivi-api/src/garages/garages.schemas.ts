@@ -26,6 +26,6 @@ const garageFields = {
 export const updateGarageSchema = z.object(garageFields).partial();
 export type UpdateGarage = z.infer<typeof updateGarageSchema>;
 
-/** À la création, seul le nom est obligatoire. */
+/** À l'inscription, seul le nom est obligatoire. */
 export const createGarageSchema = updateGarageSchema.required({ name: true });
 export type CreateGarage = z.infer<typeof createGarageSchema>;
