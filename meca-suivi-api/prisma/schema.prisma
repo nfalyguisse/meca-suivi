@@ -1,10 +1,408 @@
-// Schéma de la base MecaSuivi. Les modèles seront ajoutés à l'étape suivante.
+// Schéma de la base MecaSuivi (MVP).
+// Prisma ne gère pas les contraintes CHECK : elles sont écrites à la main dans
+// la migration initiale.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  // Index uniques limités aux lignes actives (possessions, clients d'un véhicule)
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+// ===== Énumérations =====
+
+enum UserRole {
+  GARAGE_ADMIN
+  GARAGE_STAFF
+
+  @@map("user_role")
+}
+
+enum CertificationLevel {
+  CERTIFIED_PRO
+  EXTERNAL_PRO
+  SELF_MAINTAINED
+
+  @@map("certification_level")
+}
+
+enum ReminderStatus {
+  PENDING_APPROVAL
+  SENT
+  APPOINTMENT_BOOKED
+  IGNORED
+  /// Entretien fait entre-temps
+  OBSOLETE
+
+  @@map("reminder_status")
+}
+
+enum TransferStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  CANCELLED
+
+  @@map("transfer_status")
+}
+
+// ===== Garage (multi-tenant) =====
+
+/// Tenant : toute donnée privée porte un garage_id
+model Garage {
+  id         String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name       String
+  siret      String?   @unique @db.VarChar(14)
+  address    String?
+  postalCode String?   @map("postal_code") @db.VarChar(5)
+  city       String?
+  phone      String?
+  email      String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  users            User[]
+  customers        Customer[]
+  interventions    Intervention[]
+  watchPoints      WatchPoint[]
+  maintenanceRules MaintenanceRule[]
+  reminders        Reminder[]
+
+  @@map("garages")
+}
+
+/// Compte Pro. MVP : un utilisateur appartient à un seul garage
+model User {
+  id           String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  garageId     String    @map("garage_id") @db.Uuid
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  lastName     String    @map("last_name")
+  firstName    String    @map("first_name")
+  role         UserRole
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Renseignée à la suppression du compte : données personnelles remplacées, ligne conservée
+  anonymizedAt DateTime? @map("anonymized_at") @db.Timestamptz(3)
+
+  garage               Garage         @relation(fields: [garageId], references: [id], onDelete: Restrict)
+  enteredInterventions Intervention[]
+  createdWatchPoints   WatchPoint[]
+  sentReminders        Reminder[]
+  refreshTokens        RefreshToken[]
+
+  @@index([garageId])
+  @@map("users")
+}
+
+// ===== Véhicules, clients, propriétaires =====
+
+/// Partagé entre garages : pas de garage_id
+model Vehicle {
+  id                    String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// Format libre en base : normalisée et contrôlée par l'application
+  licensePlate          String    @unique @map("license_plate")
+  vin                   String?   @unique @db.VarChar(17)
+  make                  String?
+  model                 String?
+  engine                String?
+  firstRegistrationDate DateTime? @map("first_registration_date") @db.Date
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicleCustomers VehicleCustomer[]
+  ownerships       Ownership[]
+  interventions    Intervention[]
+  watchPoints      WatchPoint[]
+  reminders        Reminder[]
+  shareLinks       ShareLink[]
+  transfers        Transfer[]
+
+  @@map("vehicles")
+}
+
+/// Fiche client privée d'un garage, à ne pas confondre avec Owner
+model Customer {
+  id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  garageId        String    @map("garage_id") @db.Uuid
+  lastName        String    @map("last_name")
+  firstName       String?   @map("first_name")
+  email           String?
+  phone           String?
+  internalNotes   String?   @map("internal_notes")
+  /// Désinscription RGPD
+  remindersOptOut Boolean   @default(false) @map("reminders_opt_out")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime? @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  garage           Garage            @relation(fields: [garageId], references: [id], onDelete: Restrict)
+  vehicleCustomers VehicleCustomer[]
+  reminders        Reminder[]
+
+  /// Référencé par Reminder, pour garantir que le client appartient au garage
+  @@unique([id, garageId])
+  @@index([garageId])
+  @@map("customers")
+}
+
+/// Client d'un garage rattaché à un véhicule. Lignes actives clôturées à la cession
+model VehicleCustomer {
+  id         String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  customerId String    @map("customer_id") @db.Uuid
+  vehicleId  String    @map("vehicle_id") @db.Uuid
+  startDate  DateTime  @default(dbgenerated("CURRENT_DATE")) @map("start_date") @db.Date
+  endDate    DateTime? @map("end_date") @db.Date
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  vehicle  Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+
+  @@unique([customerId, vehicleId], map: "vehicle_customers_active_key", where: { endDate: null })
+  @@index([vehicleId])
+  @@index([customerId])
+  @@map("vehicle_customers")
+}
+
+/// Compte global du propriétaire, connexion par Magic Link
+model Owner {
+  id           String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  email        String    @unique
+  lastName     String?   @map("last_name")
+  firstName    String?   @map("first_name")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Renseignée à la suppression du compte : données personnelles remplacées, ligne conservée
+  anonymizedAt DateTime? @map("anonymized_at") @db.Timestamptz(3)
+
+  ownerships           Ownership[]
+  enteredInterventions Intervention[]
+  shareLinks           ShareLink[]
+  sales                Transfer[]       @relation("TransferSeller")
+  purchases            Transfer[]       @relation("TransferBuyer")
+  magicLinkTokens      MagicLinkToken[]
+  refreshTokens        RefreshToken[]
+
+  @@map("owners")
+}
+
+/// Historique de propriété : un seul propriétaire actif par véhicule
+model Ownership {
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  ownerId   String    @map("owner_id") @db.Uuid
+  vehicleId String    @map("vehicle_id") @db.Uuid
+  startDate DateTime  @default(dbgenerated("CURRENT_DATE")) @map("start_date") @db.Date
+  endDate   DateTime? @map("end_date") @db.Date
+
+  owner   Owner   @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+
+  @@unique([vehicleId], map: "ownerships_active_key", where: { endDate: null })
+  @@index([ownerId])
+  @@index([vehicleId])
+  @@map("ownerships")
+}
+
+// ===== Carnet d'entretien =====
+
+/// Référentiel commun à tous les garages
+model MaintenanceType {
+  id                    String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  code                  String @unique
+  label                 String
+  defaultIntervalMonths Int?   @map("default_interval_months")
+  defaultIntervalKm     Int?   @map("default_interval_km")
+
+  operations       InterventionOperation[]
+  maintenanceRules MaintenanceRule[]
+  reminders        Reminder[]
+
+  @@map("maintenance_types")
+}
+
+/// Historique technique partagé, rattaché au véhicule
+model Intervention {
+  id                 String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  vehicleId          String             @map("vehicle_id") @db.Uuid
+  /// Renseigné uniquement si CERTIFIED_PRO
+  garageId           String?            @map("garage_id") @db.Uuid
+  /// Auteur si CERTIFIED_PRO
+  enteredByUserId    String?            @map("entered_by_user_id") @db.Uuid
+  /// Auteur si EXTERNAL_PRO ou SELF_MAINTAINED
+  enteredByOwnerId   String?            @map("entered_by_owner_id") @db.Uuid
+  interventionDate   DateTime           @map("intervention_date") @db.Date
+  /// En kilomètres
+  mileage            Int
+  certificationLevel CertificationLevel @map("certification_level")
+  /// Uniquement si EXTERNAL_PRO
+  externalGarageName String?            @map("external_garage_name")
+  description        String?
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vehicle        Vehicle                 @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  garage         Garage?                 @relation(fields: [garageId], references: [id], onDelete: Restrict)
+  enteredByUser  User?                   @relation(fields: [enteredByUserId], references: [id], onDelete: Restrict)
+  enteredByOwner Owner?                  @relation(fields: [enteredByOwnerId], references: [id], onDelete: Restrict)
+  operations     InterventionOperation[]
+  reminders      Reminder[]
+
+  @@index([vehicleId, interventionDate])
+  @@index([garageId])
+  @@map("interventions")
+}
+
+/// Une intervention comporte un ou plusieurs types d'entretien
+model InterventionOperation {
+  interventionId    String  @map("intervention_id") @db.Uuid
+  maintenanceTypeId String  @map("maintenance_type_id") @db.Uuid
+  comment           String?
+
+  intervention    Intervention    @relation(fields: [interventionId], references: [id], onDelete: Cascade)
+  maintenanceType MaintenanceType @relation(fields: [maintenanceTypeId], references: [id], onDelete: Restrict)
+
+  @@id([interventionId, maintenanceTypeId])
+  @@index([maintenanceTypeId])
+  @@map("intervention_operations")
+}
+
+/// Privé au garage : jamais visible du propriétaire ni du lien public
+model WatchPoint {
+  id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  garageId        String    @map("garage_id") @db.Uuid
+  vehicleId       String    @map("vehicle_id") @db.Uuid
+  createdByUserId String    @map("created_by_user_id") @db.Uuid
+  description     String
+  resolved        Boolean   @default(false)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  resolvedAt      DateTime? @map("resolved_at") @db.Timestamptz(3)
+
+  garage        Garage  @relation(fields: [garageId], references: [id], onDelete: Cascade)
+  vehicle       Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  createdByUser User    @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([garageId, vehicleId])
+  @@map("watch_points")
+}
+
+// ===== Échéances et relances =====
+
+/// Surcharge par garage des intervalles par défaut de MaintenanceType
+model MaintenanceRule {
+  id                String  @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  garageId          String  @map("garage_id") @db.Uuid
+  maintenanceTypeId String  @map("maintenance_type_id") @db.Uuid
+  /// Déclenche les relances
+  intervalMonths    Int?    @map("interval_months")
+  /// Alerte atelier uniquement
+  intervalKm        Int?    @map("interval_km")
+  reminderLeadDays  Int     @default(30) @map("reminder_lead_days")
+  active            Boolean @default(true)
+
+  garage          Garage          @relation(fields: [garageId], references: [id], onDelete: Cascade)
+  maintenanceType MaintenanceType @relation(fields: [maintenanceTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([garageId, maintenanceTypeId])
+  @@map("maintenance_rules")
+}
+
+model Reminder {
+  id                      String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  garageId                String         @map("garage_id") @db.Uuid
+  vehicleId               String         @map("vehicle_id") @db.Uuid
+  customerId              String         @map("customer_id") @db.Uuid
+  maintenanceTypeId       String         @map("maintenance_type_id") @db.Uuid
+  /// Dernier entretien ayant servi au calcul
+  referenceInterventionId String?        @map("reference_intervention_id") @db.Uuid
+  sentByUserId            String?        @map("sent_by_user_id") @db.Uuid
+  /// Copie figée au moment du calcul
+  dueDate                 DateTime       @map("due_date") @db.Date
+  status                  ReminderStatus @default(PENDING_APPROVAL)
+  sentAt                  DateTime?      @map("sent_at") @db.Timestamptz(3)
+  createdAt               DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime?      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  garage                Garage          @relation(fields: [garageId], references: [id], onDelete: Cascade)
+  vehicle               Vehicle         @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  /// Le couple client + garage interdit de relancer le client d'un autre garage
+  customer              Customer        @relation(fields: [customerId, garageId], references: [id, garageId], onDelete: Cascade)
+  maintenanceType       MaintenanceType @relation(fields: [maintenanceTypeId], references: [id], onDelete: Restrict)
+  referenceIntervention Intervention?   @relation(fields: [referenceInterventionId], references: [id], onDelete: SetNull)
+  sentByUser            User?           @relation(fields: [sentByUserId], references: [id], onDelete: SetNull)
+
+  @@index([garageId, status, dueDate])
+  @@index([vehicleId])
+  @@map("reminders")
+}
+
+// ===== Espace propriétaire et revente =====
+
+/// Lien public anonymisé, révoqué à la cession. Token en clair : lecture seule
+model ShareLink {
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  vehicleId String    @map("vehicle_id") @db.Uuid
+  ownerId   String    @map("owner_id") @db.Uuid
+  token     String    @unique
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  owner   Owner   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@map("share_links")
+}
+
+model Transfer {
+  id         String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  vehicleId  String         @map("vehicle_id") @db.Uuid
+  sellerId   String         @map("seller_id") @db.Uuid
+  /// Renseigné à l'acceptation
+  buyerId    String?        @map("buyer_id") @db.Uuid
+  /// Effacé une fois le transfert accepté, expiré ou annulé
+  buyerEmail String?        @map("buyer_email")
+  tokenHash  String         @unique @map("token_hash")
+  status     TransferStatus @default(PENDING)
+  expiresAt  DateTime       @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  acceptedAt DateTime?      @map("accepted_at") @db.Timestamptz(3)
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  seller  Owner   @relation("TransferSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  buyer   Owner?  @relation("TransferBuyer", fields: [buyerId], references: [id], onDelete: SetNull)
+
+  @@index([vehicleId])
+  @@map("transfers")
+}
+
+// ===== Authentification =====
+
+model MagicLinkToken {
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  ownerId   String    @map("owner_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  owner Owner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@map("magic_link_tokens")
+}
+
+/// Appartient soit à un utilisateur Pro, soit à un propriétaire
+model RefreshToken {
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId    String?   @map("user_id") @db.Uuid
+  ownerId   String?   @map("owner_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user  User?  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  owner Owner? @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
 }

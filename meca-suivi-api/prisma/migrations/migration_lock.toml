@@ -1,0 +1,2 @@
+# Fichier géré par Prisma, à commiter
+provider = "postgresql"
