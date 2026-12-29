@@ -16,9 +16,11 @@ import type { CreateUser, UpdateUser } from './users.schemas.js';
 // Ne correspond à aucun mot de passe possible
 const DISABLED_PASSWORD = '!';
 
-const DUPLICATE_EMAIL = {
-  errorCode: 'EMAIL_ALREADY_EXISTS',
-  message: 'Cet email est déjà utilisé.',
+const DUPLICATES = {
+  users_email_key: {
+    errorCode: 'EMAIL_ALREADY_EXISTS',
+    message: 'Cet email est déjà utilisé.',
+  },
 };
 
 @Injectable()
@@ -34,7 +36,7 @@ export class UsersService {
     const passwordHash = await this.passwordHasher.hash(data.password);
     return rejectDuplicate(
       this.users.create(garageId, data, passwordHash),
-      DUPLICATE_EMAIL,
+      DUPLICATES,
     );
   }
 
@@ -62,7 +64,7 @@ export class UsersService {
           : data,
         ensureAdminRemains,
       ),
-      DUPLICATE_EMAIL,
+      DUPLICATES,
     );
     return ensureFound(updated);
   }

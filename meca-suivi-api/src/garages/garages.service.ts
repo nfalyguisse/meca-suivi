@@ -3,9 +3,11 @@ import { rejectDuplicate } from '../prisma/prisma-error.js';
 import { GaragesRepository, type GarageDetails } from './garages.repository.js';
 import type { CreateGarage, UpdateGarage } from './garages.schemas.js';
 
-const DUPLICATE_SIRET = {
-  errorCode: 'SIRET_ALREADY_EXISTS',
-  message: 'Un garage utilise déjà ce SIRET.',
+const DUPLICATES = {
+  garages_siret_key: {
+    errorCode: 'SIRET_ALREADY_EXISTS',
+    message: 'Un garage utilise déjà ce SIRET.',
+  },
 };
 
 @Injectable()
@@ -13,7 +15,7 @@ export class GaragesService {
   constructor(private readonly garages: GaragesRepository) {}
 
   create(data: CreateGarage): Promise<GarageDetails> {
-    return rejectDuplicate(this.garages.create(data), DUPLICATE_SIRET);
+    return rejectDuplicate(this.garages.create(data), DUPLICATES);
   }
 
   async findOne(id: string): Promise<GarageDetails> {
@@ -28,6 +30,6 @@ export class GaragesService {
 
   async update(id: string, data: UpdateGarage): Promise<GarageDetails> {
     await this.findOne(id);
-    return rejectDuplicate(this.garages.update(id, data), DUPLICATE_SIRET);
+    return rejectDuplicate(this.garages.update(id, data), DUPLICATES);
   }
 }

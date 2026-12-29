@@ -7,19 +7,25 @@ import { Prisma } from '../generated/prisma/client.js';
 
 interface DatabaseCause {
   originalCode?: string;
+  constraint?: { index?: string };
+}
+
+interface DuplicateError {
+  errorCode: string;
+  message: string;
 }
 
 // Code PostgreSQL d'une suppression bloquée par une clé étrangère RESTRICT
 const RESTRICT_VIOLATION = '23001';
 
 /**
- * Remplace l'erreur générique de doublon par un message précis. À utiliser
- * quand une seule valeur unique peut être en cause. La base garantit
- * l'unicité, même si deux demandes arrivent en même temps.
+ * Remplace l'erreur générique de doublon par un message précis, selon la
+ * contrainte de la base en cause. La base garantit l'unicité, même si deux
+ * demandes arrivent en même temps.
  */
 export async function rejectDuplicate<T>(
   operation: Promise<T>,
-  { errorCode, message }: { errorCode: string; message: string },
+  errorsByConstraint: Record<string, DuplicateError>,
 ): Promise<T> {
   try {
     return await operation;
@@ -28,7 +34,14 @@ export async function rejectDuplicate<T>(
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === 'P2002'
     ) {
-      throw new ConflictException(message, { errorCode, cause: error });
+      const constraint = getDatabaseCause(error)?.constraint?.index ?? '';
+      const duplicate = errorsByConstraint[constraint];
+      if (duplicate) {
+        throw new ConflictException(duplicate.message, {
+          errorCode: duplicate.errorCode,
+          cause: error,
+        });
+      }
     }
     throw error;
   }

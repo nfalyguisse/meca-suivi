@@ -109,6 +109,8 @@ describe('API errors (e2e)', () => {
     }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
+    // Les autres fichiers de tests peuvent laisser des données
+    await app.get(PrismaService).$executeRaw`TRUNCATE garages CASCADE`;
   });
 
   beforeEach(() => {
@@ -117,9 +119,6 @@ describe('API errors (e2e)', () => {
   });
 
   afterAll(async () => {
-    const prisma = app.get(PrismaService);
-    await prisma.customer.deleteMany();
-    await prisma.garage.deleteMany();
     await app.close();
   });
 
