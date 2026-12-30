@@ -59,7 +59,12 @@ class ErrorsController {
   @Post('missing-relation')
   async missingRelation() {
     await this.prisma.customer.create({
-      data: { garageId: UNKNOWN_ID, firstName: 'Jean', lastName: 'Secret' },
+      data: {
+        garageId: UNKNOWN_ID,
+        firstName: 'Jean',
+        lastName: 'Secret',
+        email: 'jean@example.com',
+      },
     });
   }
 
@@ -73,7 +78,13 @@ class ErrorsController {
     const garage = await this.prisma.garage.create({
       data: {
         name: 'Garage',
-        customers: { create: { firstName: 'Jean', lastName: 'Secret' } },
+        customers: {
+          create: {
+            firstName: 'Jean',
+            lastName: 'Secret',
+            email: 'jean@example.com',
+          },
+        },
       },
     });
     await this.prisma.garage.delete({ where: { id: garage.id } });

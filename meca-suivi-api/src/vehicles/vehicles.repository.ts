@@ -5,7 +5,7 @@ import type { CreateVehicle, UpdateVehicle } from './vehicles.schemas.js';
 
 // Seuls ces champs sortent de l'API. Le véhicule est partagé entre garages :
 // ne jamais y ajouter de donnée privée (client, note, point de vigilance)
-const vehicleSelect = {
+export const vehicleSelect = {
   id: true,
   licensePlate: true,
   vin: true,
@@ -27,7 +27,7 @@ export class VehiclesRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(data: CreateVehicle): Promise<VehicleDetails> {
-    return toDetails(
+    return toVehicleDetails(
       await this.prisma.vehicle.create({
         data: { ...data, ...toDateColumn(data) },
         select: vehicleSelect,
@@ -42,11 +42,32 @@ export class VehiclesRepository {
       where,
       select: vehicleSelect,
     });
-    return vehicle && toDetails(vehicle);
+    return vehicle && toVehicleDetails(vehicle);
+  }
+
+  /**
+   * Vrai si un client de ce garage est rattaché au véhicule, ou si aucun garage
+   * ne le suit : un véhicule tout juste créé doit pouvoir être corrigé.
+   */
+  async isEditableBy(garageId: string, id: string): Promise<boolean> {
+    const count = await this.prisma.vehicle.count({
+      where: {
+        id,
+        OR: [
+          {
+            vehicleCustomers: {
+              some: { endDate: null, customer: { garageId } },
+            },
+          },
+          { vehicleCustomers: { none: { endDate: null } } },
+        ],
+      },
+    });
+    return count > 0;
   }
 
   async update(id: string, data: UpdateVehicle): Promise<VehicleDetails> {
-    return toDetails(
+    return toVehicleDetails(
       await this.prisma.vehicle.update({
         where: { id },
         data: { ...data, ...toDateColumn(data) },
@@ -64,7 +85,7 @@ function toDateColumn({ firstRegistrationDate }: UpdateVehicle) {
   };
 }
 
-function toDetails(vehicle: VehicleRow): VehicleDetails {
+export function toVehicleDetails(vehicle: VehicleRow): VehicleDetails {
   return {
     ...vehicle,
     firstRegistrationDate:

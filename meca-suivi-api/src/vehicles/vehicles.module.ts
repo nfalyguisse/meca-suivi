@@ -8,5 +8,6 @@ import { VehiclesService } from './vehicles.service.js';
   imports: [PrismaModule],
   controllers: [VehiclesController],
   providers: [VehiclesService, VehiclesRepository],
+  exports: [VehiclesService],
 })
 export class VehiclesModule {}

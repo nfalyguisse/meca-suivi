@@ -1,3 +1,4 @@
+import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import {
   Body,
@@ -8,6 +9,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import type { AuthenticatedUser } from '../auth/authenticated-user.js';
 import type { VehicleDetails } from './vehicles.repository.js';
 import {
   createVehicleSchema,
@@ -21,8 +23,7 @@ import {
 import { VehiclesService } from './vehicles.service.js';
 
 // Ouvert à toute personne connectée : le véhicule est partagé entre garages.
-// TODO : quand les clients existeront, réserver la modification aux garages
-// qui suivent le véhicule.
+// Seule la modification est réservée aux garages qui le suivent.
 @Controller('vehicles')
 @Can.Anyone()
 export class VehiclesController {
@@ -52,9 +53,10 @@ export class VehiclesController {
 
   @Patch(':id')
   update(
+    @CurrentUser() { garageId }: AuthenticatedUser,
     @Param('id', { schema: vehicleIdSchema }) id: string,
     @Body({ schema: updateVehicleSchema }) body: UpdateVehicle,
   ): Promise<VehicleDetails> {
-    return this.vehicles.update(id, body);
+    return this.vehicles.update(garageId, id, body);
   }
 }

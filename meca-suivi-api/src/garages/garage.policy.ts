@@ -6,13 +6,14 @@ import type { AuthenticatedUser } from '../auth/authenticated-user.js';
 /** Droits sur un garage : chacun reste dans le sien. */
 @Policy()
 export class GaragePolicy {
-  view(user: AuthenticatedUser | null, garageId: string): boolean {
+  /** Travailler dans le garage : consulter sa fiche, gérer ses clients. */
+  access(user: AuthenticatedUser | null, garageId: string): boolean {
     return user?.garageId === garageId;
   }
 
   /** Modifier le garage et gérer son équipe. */
   manage(user: AuthenticatedUser | null, garageId: string): boolean {
-    return user?.role === 'GARAGE_ADMIN' && this.view(user, garageId);
+    return user?.role === 'GARAGE_ADMIN' && this.access(user, garageId);
   }
 }
 

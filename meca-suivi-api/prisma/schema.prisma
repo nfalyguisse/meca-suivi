@@ -132,7 +132,7 @@ model Customer {
   garageId        String    @map("garage_id") @db.Uuid
   lastName        String    @map("last_name")
   firstName       String?   @map("first_name")
-  email           String?
+  email           String
   phone           String?
   internalNotes   String?   @map("internal_notes")
   /// Désinscription RGPD

@@ -167,7 +167,7 @@ describe('Database constraints (e2e)', () => {
 
   it('should reject a reminder for the customer of another garage', async () => {
     const customer = await prisma.customer.create({
-      data: { garageId, lastName: 'Martin' },
+      data: { garageId, lastName: 'Martin', email: 'client@example.com' },
     });
     const otherGarage = await prisma.garage.create({
       data: { name: 'Autre garage' },

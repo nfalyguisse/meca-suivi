@@ -15,7 +15,7 @@ export class GaragesController {
   constructor(private readonly garages: GaragesService) {}
 
   @Get(':garageId')
-  @Can(GaragePolicy, 'view', targetGarage)
+  @Can(GaragePolicy, 'access', targetGarage)
   findOne(
     @Param('garageId', { schema: garageIdSchema }) id: string,
   ): Promise<GarageDetails> {

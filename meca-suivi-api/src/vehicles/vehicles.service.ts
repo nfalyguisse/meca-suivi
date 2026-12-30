@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { rejectDuplicate } from '../prisma/prisma-error.js';
 import {
   VehiclesRepository,
@@ -37,8 +41,18 @@ export class VehiclesService {
     return vehicle;
   }
 
-  async update(id: string, data: UpdateVehicle): Promise<VehicleDetails> {
+  async update(
+    garageId: string,
+    id: string,
+    data: UpdateVehicle,
+  ): Promise<VehicleDetails> {
     await this.findOne({ id });
+    if (!(await this.vehicles.isEditableBy(garageId, id))) {
+      throw new ForbiddenException(
+        'Rattachez ce véhicule à un de vos clients pour pouvoir le modifier.',
+        { errorCode: 'VEHICLE_NOT_FOLLOWED' },
+      );
+    }
     return rejectDuplicate(this.vehicles.update(id, data), DUPLICATES);
   }
 }
