@@ -69,6 +69,7 @@ model Garage {
   customers        Customer[]
   interventions    Intervention[]
   watchPoints      WatchPoint[]
+  maintenanceTypes MaintenanceType[]
   maintenanceRules MaintenanceRule[]
   reminders        Reminder[]
 
@@ -207,18 +208,23 @@ model Ownership {
 
 // ===== Carnet d'entretien =====
 
-/// Référentiel commun à tous les garages
+/// Types communs à tous les garages et types propres à chacun
 model MaintenanceType {
-  id                    String @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  code                  String @unique
+  id                    String  @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// Vide pour un type commun à tous les garages
+  garageId              String? @map("garage_id") @db.Uuid
+  /// Identifiant stable des types communs, vide pour ceux d'un garage
+  code                  String? @unique
   label                 String
-  defaultIntervalMonths Int?   @map("default_interval_months")
-  defaultIntervalKm     Int?   @map("default_interval_km")
+  defaultIntervalMonths Int?    @map("default_interval_months")
+  defaultIntervalKm     Int?    @map("default_interval_km")
 
+  garage           Garage?                 @relation(fields: [garageId], references: [id], onDelete: Cascade)
   operations       InterventionOperation[]
   maintenanceRules MaintenanceRule[]
   reminders        Reminder[]
 
+  @@unique([garageId, label])
   @@map("maintenance_types")
 }
 
