@@ -7,7 +7,9 @@ import {
   HttpCode,
   Param,
   Put,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { GaragePolicy, targetGarage } from '../garages/garage.policy.js';
 import { garageIdSchema } from '../garages/garages.schemas.js';
 import { maintenanceTypeIdSchema } from '../maintenance-types/maintenance-types.schemas.js';
@@ -35,13 +37,20 @@ export class MaintenanceRulesController {
 
   @Put(':maintenanceTypeId')
   @Can(GaragePolicy, 'manage', targetGarage)
-  save(
+  async save(
     @Param('garageId', { schema: garageIdSchema }) garageId: string,
     @Param('maintenanceTypeId', { schema: maintenanceTypeIdSchema })
     maintenanceTypeId: string,
     @Body({ schema: maintenanceRuleSchema }) body: MaintenanceRuleSettings,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<AppliedMaintenanceRule> {
-    return this.rules.save(garageId, maintenanceTypeId, body);
+    const { rule, created } = await this.rules.save(
+      garageId,
+      maintenanceTypeId,
+      body,
+    );
+    response.status(created ? 201 : 200);
+    return rule;
   }
 
   @Delete(':maintenanceTypeId')

@@ -13,8 +13,11 @@ import {
 /** Règle réellement appliquée par le garage à un type d'entretien. */
 export interface AppliedMaintenanceRule extends MaintenanceRuleSettings {
   maintenanceType: Pick<MaintenanceTypeDetails, 'id' | 'label' | 'shared'>;
-  /** `GARAGE` si le garage a défini sa règle, `DEFAULT` sinon. */
-  source: 'GARAGE' | 'DEFAULT';
+  /**
+   * `GARAGE` : règle du garage. `DEFAULT` : intervalles conseillés du type.
+   * `NONE` : aucun intervalle, donc aucune échéance.
+   */
+  source: 'GARAGE' | 'DEFAULT' | 'NONE';
 }
 
 @Injectable()
@@ -29,14 +32,19 @@ export class MaintenanceRulesService {
     return types.map(toAppliedRule);
   }
 
+  /** `created` distingue une nouvelle règle d'une règle remplacée. */
   async save(
     garageId: string,
     maintenanceTypeId: string,
     settings: MaintenanceRuleSettings,
-  ): Promise<AppliedMaintenanceRule> {
+  ): Promise<{ rule: AppliedMaintenanceRule; created: boolean }> {
     const type = await this.types.findOne(garageId, maintenanceTypeId);
-    const rule = await this.rules.save(garageId, maintenanceTypeId, settings);
-    return toAppliedRule({ type, rule });
+    const created = await this.rules.save(
+      garageId,
+      maintenanceTypeId,
+      settings,
+    );
+    return { rule: toAppliedRule({ type, rule: settings }), created };
   }
 
   /** Revient aux valeurs par défaut du type, même s'il n'y avait pas de règle. */
@@ -55,9 +63,11 @@ function toAppliedRule({ type, rule }: TypeWithRule): AppliedMaintenanceRule {
     reminderLeadDays: DEFAULT_REMINDER_LEAD_DAYS,
     active: true,
   };
+  const hasInterval =
+    settings.intervalMonths !== null || settings.intervalKm !== null;
   return {
     maintenanceType: { id, label, shared },
     ...settings,
-    source: rule ? 'GARAGE' : 'DEFAULT',
+    source: rule ? 'GARAGE' : hasInterval ? 'DEFAULT' : 'NONE',
   };
 }

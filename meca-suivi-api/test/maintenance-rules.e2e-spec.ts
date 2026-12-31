@@ -66,7 +66,7 @@ describe('Maintenance rules (e2e)', () => {
       intervalMonths: 24,
       reminderLeadDays: 45,
     });
-    expect(saved.status).toBe(200);
+    expect(saved.status).toBe(201);
     // La règle remplace tout : le kilométrage par défaut ne s'y mélange pas
     expect(saved.body).toEqual({
       ...byDefault,
@@ -76,6 +76,14 @@ describe('Maintenance rules (e2e)', () => {
       source: 'GARAGE',
     });
     expect((await staff.http.get(url)).body).toEqual([saved.body]);
+    const replaced = await save(oilChangeId, { intervalKm: 20_000 });
+    expect(replaced.status).toBe(200);
+    expect((await staff.http.get(url)).body).toEqual([replaced.body]);
+    expect(replaced.body).toMatchObject({
+      intervalMonths: null,
+      intervalKm: 20_000,
+      reminderLeadDays: 30,
+    });
     // L'autre garage garde les valeurs par défaut
     expect((await otherAdmin.http.get(otherUrl)).body).toEqual([byDefault]);
 
@@ -101,7 +109,7 @@ describe('Maintenance rules (e2e)', () => {
       intervalKm: null,
       reminderLeadDays: 30,
       active: true,
-      source: 'DEFAULT',
+      source: 'NONE',
     });
     await save(own.body.id, { intervalKm: 80_000 });
     expect(await applied()).toMatchObject({
@@ -117,7 +125,10 @@ describe('Maintenance rules (e2e)', () => {
       ),
     );
 
-    expect(results.map(({ status }) => status)).toEqual([200, 200, 200]);
+    // Une seule requête crée la règle, les autres la remplacent
+    expect(
+      results.map(({ status }) => status).toSorted((a, b) => a - b),
+    ).toEqual([200, 200, 201]);
     expect(await prisma.maintenanceRule.count()).toBe(1);
     const [rule] = (await staff.http.get(url)).body;
     expect(rule).toMatchObject({ active: false, source: 'GARAGE' });

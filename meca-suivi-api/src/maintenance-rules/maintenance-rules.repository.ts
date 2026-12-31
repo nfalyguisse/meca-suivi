@@ -43,19 +43,29 @@ export class MaintenanceRulesRepository {
     }));
   }
 
-  save(
+  /** Crée ou remplace la règle. Renvoie `true` si elle vient d'être créée. */
+  async save(
     garageId: string,
     maintenanceTypeId: string,
     settings: MaintenanceRuleSettings,
-  ): Promise<MaintenanceRuleSettings> {
-    return this.prisma.maintenanceRule.upsert({
+  ): Promise<boolean> {
+    // La base tranche : une seule de plusieurs requêtes simultanées crée la règle
+    const { count } = await this.prisma.maintenanceRule.createMany({
+      data: { ...settings, garageId, maintenanceTypeId },
+      skipDuplicates: true,
+    });
+    if (count === 1) {
+      return true;
+    }
+    // `upsert` au cas où la règle serait supprimée entre les deux requêtes
+    await this.prisma.maintenanceRule.upsert({
       where: {
         garageId_maintenanceTypeId: { garageId, maintenanceTypeId },
       },
       create: { ...settings, garageId, maintenanceTypeId },
       update: settings,
-      select: ruleSelect,
     });
+    return false;
   }
 
   async remove(garageId: string, maintenanceTypeId: string): Promise<void> {
