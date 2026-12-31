@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pastDateSchema } from '../common/validation/past-date.schema.js';
 import { normalizeLicensePlate } from './license-plate.js';
 
 export const vehicleIdSchema = z.uuid();
@@ -19,13 +20,7 @@ const vehicleFields = {
   make: z.string().trim().min(1).max(100).nullable(),
   model: z.string().trim().min(1).max(100).nullable(),
   engine: z.string().trim().min(1).max(100).nullable(),
-  firstRegistrationDate: z.iso
-    .date()
-    .refine(
-      (value) => new Date(value) <= new Date(),
-      'must not be in the future',
-    )
-    .nullable(),
+  firstRegistrationDate: pastDateSchema.nullable(),
 };
 
 /** Champs acceptés à la modification : un champ absent reste inchangé, `null` l'efface. */

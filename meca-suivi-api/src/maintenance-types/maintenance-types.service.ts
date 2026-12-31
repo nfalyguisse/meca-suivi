@@ -17,6 +17,12 @@ const LABEL_TAKEN = {
 };
 const DUPLICATES = { maintenance_types_garage_id_label_key: LABEL_TAKEN };
 
+function typeNotFound(): NotFoundException {
+  return new NotFoundException("Ce type d'entretien est introuvable.", {
+    errorCode: 'MAINTENANCE_TYPE_NOT_FOUND',
+  });
+}
+
 @Injectable()
 export class MaintenanceTypesService {
   constructor(private readonly types: MaintenanceTypesRepository) {}
@@ -29,11 +35,16 @@ export class MaintenanceTypesService {
   async findOne(garageId: string, id: string): Promise<MaintenanceTypeDetails> {
     const type = await this.types.findOne(garageId, id);
     if (!type) {
-      throw new NotFoundException("Ce type d'entretien est introuvable.", {
-        errorCode: 'MAINTENANCE_TYPE_NOT_FOUND',
-      });
+      throw typeNotFound();
     }
     return type;
+  }
+
+  /** Refuse un type inconnu ou propre à un autre garage. `ids` est sans doublon. */
+  async ensureVisible(garageId: string, ids: string[]): Promise<void> {
+    if ((await this.types.countVisible(garageId, ids)) !== ids.length) {
+      throw typeNotFound();
+    }
   }
 
   async create(
@@ -49,7 +60,14 @@ export class MaintenanceTypesService {
     id: string,
     data: MaintenanceTypeData,
   ): Promise<MaintenanceTypeDetails> {
-    await this.ensureOwn(garageId, id);
+    const current = await this.ensureOwn(garageId, id);
+    if (data.label !== current.label && (await this.types.isUsed(id))) {
+      // Le nom apparaît dans des carnets déjà remplis
+      throw new ConflictException(
+        "Ce type d'entretien figure déjà dans une intervention : il ne peut plus être renommé.",
+        { errorCode: 'MAINTENANCE_TYPE_IN_USE' },
+      );
+    }
     await this.ensureLabelIsFree(garageId, data.label, id);
     return rejectDuplicate(this.types.update(garageId, id, data), DUPLICATES);
   }
@@ -60,7 +78,10 @@ export class MaintenanceTypesService {
   }
 
   /** Un type commun appartient à tous les garages : aucun ne peut le changer. */
-  private async ensureOwn(garageId: string, id: string): Promise<void> {
+  private async ensureOwn(
+    garageId: string,
+    id: string,
+  ): Promise<MaintenanceTypeDetails> {
     const type = await this.findOne(garageId, id);
     if (type.shared) {
       throw new ForbiddenException(
@@ -68,6 +89,7 @@ export class MaintenanceTypesService {
         { errorCode: 'MAINTENANCE_TYPE_SHARED' },
       );
     }
+    return type;
   }
 
   /** Compare aussi aux types communs, sans tenir compte des majuscules ni des accents. */

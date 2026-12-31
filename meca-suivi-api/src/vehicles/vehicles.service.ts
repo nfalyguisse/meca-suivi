@@ -41,6 +41,17 @@ export class VehiclesService {
     return vehicle;
   }
 
+  /** Le carnet d'un véhicule est réservé aux garages qui le suivent. */
+  async ensureFollowed(garageId: string, id: string): Promise<void> {
+    await this.findOne({ id });
+    if (!(await this.vehicles.isFollowedBy(garageId, id))) {
+      throw new ForbiddenException(
+        'Rattachez ce véhicule à un de vos clients pour accéder à son carnet.',
+        { errorCode: 'VEHICLE_NOT_FOLLOWED' },
+      );
+    }
+  }
+
   async update(
     garageId: string,
     id: string,

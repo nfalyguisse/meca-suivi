@@ -9,6 +9,7 @@ import { ApiErrorFilter } from './common/errors/api-error.filter.js';
 import { ValidationException } from './common/validation/validation.exception.js';
 import { CustomersModule } from './customers/customers.module.js';
 import { GaragesModule } from './garages/garages.module.js';
+import { InterventionsModule } from './interventions/interventions.module.js';
 import { MaintenanceRulesModule } from './maintenance-rules/maintenance-rules.module.js';
 import { MaintenanceTypesModule } from './maintenance-types/maintenance-types.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -28,6 +29,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     CustomersModule,
     MaintenanceTypesModule,
     MaintenanceRulesModule,
+    InterventionsModule,
     // Traces distribuées, journaux corrélés, métriques des requêtes et des tâches,
     // suivi des erreurs, alertes, etc. S'inscrire sur https://observe.nestjs.com,
     // puis lancer `npx @nestjs/observe link` pour écrire les clés dans .env.

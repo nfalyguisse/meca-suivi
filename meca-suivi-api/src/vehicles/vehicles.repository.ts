@@ -45,8 +45,16 @@ export class VehiclesRepository {
     return vehicle && toVehicleDetails(vehicle);
   }
 
+  /** Un garage suit un véhicule quand un de ses clients y est rattaché. */
+  async isFollowedBy(garageId: string, id: string): Promise<boolean> {
+    const count = await this.prisma.vehicle.count({
+      where: { id, ...followedBy(garageId) },
+    });
+    return count > 0;
+  }
+
   /**
-   * Vrai si un client de ce garage est rattaché au véhicule, ou si aucun garage
+   * Vrai si ce garage suit le véhicule, ou si aucun garage
    * ne le suit : un véhicule tout juste créé doit pouvoir être corrigé.
    */
   async isEditableBy(garageId: string, id: string): Promise<boolean> {
@@ -54,11 +62,7 @@ export class VehiclesRepository {
       where: {
         id,
         OR: [
-          {
-            vehicleCustomers: {
-              some: { endDate: null, customer: { garageId } },
-            },
-          },
+          followedBy(garageId),
           { vehicleCustomers: { none: { endDate: null } } },
         ],
       },
@@ -75,6 +79,12 @@ export class VehiclesRepository {
       }),
     );
   }
+}
+
+function followedBy(garageId: string) {
+  return {
+    vehicleCustomers: { some: { endDate: null, customer: { garageId } } },
+  } satisfies Prisma.VehicleWhereInput;
 }
 
 // Prisma attend un objet Date, même pour une colonne sans heure

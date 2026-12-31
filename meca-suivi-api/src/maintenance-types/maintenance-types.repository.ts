@@ -49,6 +49,21 @@ export class MaintenanceTypesRepository {
     return type && toMaintenanceTypeDetails(type);
   }
 
+  /** Compte, parmi ces types, ceux que le garage peut utiliser. */
+  countVisible(garageId: string, ids: string[]): Promise<number> {
+    return this.prisma.maintenanceType.count({
+      where: { id: { in: ids }, ...visibleTo(garageId) },
+    });
+  }
+
+  /** Vrai si le type figure dans au moins une intervention. */
+  async isUsed(id: string): Promise<boolean> {
+    const count = await this.prisma.interventionOperation.count({
+      where: { maintenanceTypeId: id },
+    });
+    return count > 0;
+  }
+
   async create(
     garageId: string,
     data: MaintenanceTypeData,
