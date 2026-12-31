@@ -8,5 +8,6 @@ import { MaintenanceTypesService } from './maintenance-types.service.js';
   imports: [PrismaModule],
   controllers: [MaintenanceTypesController],
   providers: [MaintenanceTypesService, MaintenanceTypesRepository],
+  exports: [MaintenanceTypesService],
 })
 export class MaintenanceTypesModule {}

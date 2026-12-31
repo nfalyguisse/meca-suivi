@@ -9,10 +9,7 @@ import {
   MaintenanceTypesRepository,
   type MaintenanceTypeDetails,
 } from './maintenance-types.repository.js';
-import type {
-  CreateMaintenanceType,
-  UpdateMaintenanceType,
-} from './maintenance-types.schemas.js';
+import type { MaintenanceTypeData } from './maintenance-types.schemas.js';
 
 const LABEL_TAKEN = {
   errorCode: 'MAINTENANCE_TYPE_ALREADY_EXISTS',
@@ -28,9 +25,20 @@ export class MaintenanceTypesService {
     return this.types.findAll(garageId);
   }
 
+  /** Type commun ou propre au garage. */
+  async findOne(garageId: string, id: string): Promise<MaintenanceTypeDetails> {
+    const type = await this.types.findOne(garageId, id);
+    if (!type) {
+      throw new NotFoundException("Ce type d'entretien est introuvable.", {
+        errorCode: 'MAINTENANCE_TYPE_NOT_FOUND',
+      });
+    }
+    return type;
+  }
+
   async create(
     garageId: string,
-    data: CreateMaintenanceType,
+    data: MaintenanceTypeData,
   ): Promise<MaintenanceTypeDetails> {
     await this.ensureLabelIsFree(garageId, data.label);
     return rejectDuplicate(this.types.create(garageId, data), DUPLICATES);
@@ -39,12 +47,10 @@ export class MaintenanceTypesService {
   async update(
     garageId: string,
     id: string,
-    data: UpdateMaintenanceType,
+    data: MaintenanceTypeData,
   ): Promise<MaintenanceTypeDetails> {
     await this.ensureOwn(garageId, id);
-    if (data.label !== undefined) {
-      await this.ensureLabelIsFree(garageId, data.label, id);
-    }
+    await this.ensureLabelIsFree(garageId, data.label, id);
     return rejectDuplicate(this.types.update(garageId, id, data), DUPLICATES);
   }
 
@@ -55,12 +61,7 @@ export class MaintenanceTypesService {
 
   /** Un type commun appartient à tous les garages : aucun ne peut le changer. */
   private async ensureOwn(garageId: string, id: string): Promise<void> {
-    const type = await this.types.findOne(garageId, id);
-    if (!type) {
-      throw new NotFoundException("Ce type d'entretien est introuvable.", {
-        errorCode: 'MAINTENANCE_TYPE_NOT_FOUND',
-      });
-    }
+    const type = await this.findOne(garageId, id);
     if (type.shared) {
       throw new ForbiddenException(
         "Ce type d'entretien est commun à tous les garages : il ne peut pas être modifié.",

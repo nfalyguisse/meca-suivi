@@ -216,6 +216,7 @@ model MaintenanceType {
   /// Identifiant stable des types communs, vide pour ceux d'un garage
   code                  String? @unique
   label                 String
+  /// Types communs seulement : un garage règle ses intervalles dans sa règle
   defaultIntervalMonths Int?    @map("default_interval_months")
   defaultIntervalKm     Int?    @map("default_interval_km")
 

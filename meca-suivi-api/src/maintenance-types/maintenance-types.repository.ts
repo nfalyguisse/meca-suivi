@@ -1,18 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type {
-  CreateMaintenanceType,
-  UpdateMaintenanceType,
-} from './maintenance-types.schemas.js';
+import type { MaintenanceTypeData } from './maintenance-types.schemas.js';
 
-const typeSelect = {
+export const typeSelect = {
   id: true,
   garageId: true,
   label: true,
   defaultIntervalMonths: true,
   defaultIntervalKm: true,
 } satisfies Prisma.MaintenanceTypeSelect;
+
+/** Les types communs d'abord, puis ceux du garage. */
+export const typeOrder = [
+  { garageId: { sort: 'asc', nulls: 'first' } },
+  { label: 'asc' },
+] satisfies Prisma.MaintenanceTypeOrderByWithRelationInput[];
 
 type TypeRow = Prisma.MaintenanceTypeGetPayload<{ select: typeof typeSelect }>;
 
@@ -26,17 +29,13 @@ export interface MaintenanceTypeDetails extends Omit<TypeRow, 'garageId'> {
 export class MaintenanceTypesRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Les types communs d'abord, puis ceux du garage. */
   async findAll(garageId: string): Promise<MaintenanceTypeDetails[]> {
     const types = await this.prisma.maintenanceType.findMany({
       where: visibleTo(garageId),
-      orderBy: [
-        { garageId: { sort: 'asc', nulls: 'first' } },
-        { label: 'asc' },
-      ],
+      orderBy: typeOrder,
       select: typeSelect,
     });
-    return types.map(toDetails);
+    return types.map(toMaintenanceTypeDetails);
   }
 
   async findOne(
@@ -47,45 +46,56 @@ export class MaintenanceTypesRepository {
       where: { id, ...visibleTo(garageId) },
       select: typeSelect,
     });
-    return type && toDetails(type);
+    return type && toMaintenanceTypeDetails(type);
   }
 
   async create(
     garageId: string,
-    data: CreateMaintenanceType,
+    data: MaintenanceTypeData,
   ): Promise<MaintenanceTypeDetails> {
     const type = await this.prisma.maintenanceType.create({
       data: { ...data, garageId },
       select: typeSelect,
     });
-    return toDetails(type);
+    return toMaintenanceTypeDetails(type);
   }
 
   async update(
     garageId: string,
     id: string,
-    data: UpdateMaintenanceType,
+    data: MaintenanceTypeData,
   ): Promise<MaintenanceTypeDetails> {
     const type = await this.prisma.maintenanceType.update({
       where: { id, garageId },
       data,
       select: typeSelect,
     });
-    return toDetails(type);
+    return toMaintenanceTypeDetails(type);
   }
 
-  /** La base refuse la suppression d'un type déjà utilisé. */
+  /**
+   * Supprime aussi la règle du garage, qui n'est qu'un réglage du type. La base
+   * refuse la suppression d'un type utilisé : la règle est alors gardée.
+   */
   async remove(garageId: string, id: string): Promise<void> {
-    await this.prisma.maintenanceType.delete({ where: { id, garageId } });
+    await this.prisma.$transaction([
+      this.prisma.maintenanceRule.deleteMany({
+        where: { garageId, maintenanceTypeId: id },
+      }),
+      this.prisma.maintenanceType.delete({ where: { id, garageId } }),
+    ]);
   }
 }
 
-function visibleTo(garageId: string) {
+export function visibleTo(garageId: string) {
   return {
     OR: [{ garageId: null }, { garageId }],
   } satisfies Prisma.MaintenanceTypeWhereInput;
 }
 
-function toDetails({ garageId, ...type }: TypeRow): MaintenanceTypeDetails {
+export function toMaintenanceTypeDetails({
+  garageId,
+  ...type
+}: TypeRow): MaintenanceTypeDetails {
   return { ...type, shared: garageId === null };
 }

@@ -13,11 +13,9 @@ import { GaragePolicy, targetGarage } from '../garages/garage.policy.js';
 import { garageIdSchema } from '../garages/garages.schemas.js';
 import type { MaintenanceTypeDetails } from './maintenance-types.repository.js';
 import {
-  createMaintenanceTypeSchema,
   maintenanceTypeIdSchema,
-  updateMaintenanceTypeSchema,
-  type CreateMaintenanceType,
-  type UpdateMaintenanceType,
+  maintenanceTypeSchema,
+  type MaintenanceTypeData,
 } from './maintenance-types.schemas.js';
 import { MaintenanceTypesService } from './maintenance-types.service.js';
 
@@ -38,7 +36,7 @@ export class MaintenanceTypesController {
   @Can(GaragePolicy, 'manage', targetGarage)
   create(
     @Param('garageId', { schema: garageIdSchema }) garageId: string,
-    @Body({ schema: createMaintenanceTypeSchema }) body: CreateMaintenanceType,
+    @Body({ schema: maintenanceTypeSchema }) body: MaintenanceTypeData,
   ): Promise<MaintenanceTypeDetails> {
     return this.types.create(garageId, body);
   }
@@ -48,7 +46,7 @@ export class MaintenanceTypesController {
   update(
     @Param('garageId', { schema: garageIdSchema }) garageId: string,
     @Param('id', { schema: maintenanceTypeIdSchema }) id: string,
-    @Body({ schema: updateMaintenanceTypeSchema }) body: UpdateMaintenanceType,
+    @Body({ schema: maintenanceTypeSchema }) body: MaintenanceTypeData,
   ): Promise<MaintenanceTypeDetails> {
     return this.types.update(garageId, id, body);
   }

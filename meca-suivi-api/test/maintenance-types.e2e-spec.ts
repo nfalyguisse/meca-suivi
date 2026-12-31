@@ -25,7 +25,7 @@ describe('Maintenance types (e2e)', () => {
   });
 
   beforeEach(async () => {
-    await prisma.$executeRaw`TRUNCATE garages, maintenance_types CASCADE`;
+    await prisma.$executeRaw`TRUNCATE garages, vehicles, maintenance_types CASCADE`;
     const garage = await prisma.garage.create({ data: { name: 'Garage A' } });
     const other = await prisma.garage.create({ data: { name: 'Garage B' } });
     const shared = await prisma.maintenanceType.create({
@@ -45,15 +45,13 @@ describe('Maintenance types (e2e)', () => {
   });
 
   it('should list the shared types, then those of the garage only', async () => {
-    const own = await admin.http
-      .post(url)
-      .send({ label: ' Nettoyage FAP ', defaultIntervalKm: 80_000 });
+    const own = await create(' Nettoyage FAP ');
     expect(own.status).toBe(201);
     expect(own.body).toEqual({
       id: expect.any(String),
       label: 'Nettoyage FAP',
       defaultIntervalMonths: null,
-      defaultIntervalKm: 80_000,
+      defaultIntervalKm: null,
       shared: false,
     });
     await create('Géométrie', otherAdmin, otherUrl);
@@ -138,41 +136,50 @@ describe('Maintenance types (e2e)', () => {
     }
   });
 
-  it('should delete a type, unless it is already used', async () => {
+  it('should delete a type with its rule, unless an intervention uses it', async () => {
     const { body: own } = await create('Géométrie');
-    const rule = await prisma.maintenanceRule.create({
+    await prisma.maintenanceRule.create({
       data: { garageId, maintenanceTypeId: own.id, intervalMonths: 24 },
+    });
+    const intervention = await prisma.intervention.create({
+      data: {
+        vehicle: { create: { licensePlate: 'AA-123-BB' } },
+        garage: { connect: { id: garageId } },
+        enteredByUser: { connect: { id: admin.id } },
+        interventionDate: new Date('2026-12-24'),
+        mileage: 42_000,
+        certificationLevel: 'CERTIFIED_PRO',
+        operations: { create: { maintenanceTypeId: own.id } },
+      },
     });
 
     const refused = await admin.http.delete(`${url}/${own.id}`);
     expect(refused.status).toBe(409);
     expect(refused.body.code).toBe('RESOURCE_IN_USE');
+    expect(await prisma.maintenanceRule.count()).toBe(1);
 
-    await prisma.maintenanceRule.delete({ where: { id: rule.id } });
+    await prisma.intervention.delete({ where: { id: intervention.id } });
     expect((await admin.http.delete(`${url}/${own.id}`)).status).toBe(204);
+    expect(await prisma.maintenanceRule.count()).toBe(0);
     expect((await staff.http.get(url)).body).toHaveLength(1);
   });
 
   it('should refuse invalid data', async () => {
-    const response = await admin.http
-      .post(url)
-      .send({ label: ' ', defaultIntervalMonths: 0, defaultIntervalKm: 1.5 });
+    const response = await create(' ');
 
     expect(response.status).toBe(400);
-    expect(response.body.fields.toSorted()).toEqual([
-      'defaultIntervalKm',
-      'defaultIntervalMonths',
-      'label',
-    ]);
+    expect(response.body.fields).toEqual(['label']);
   });
 
-  it('should require a code on the shared types only', async () => {
-    for (const data of [
-      { label: 'Commun sans code' },
-      { label: 'Propre avec code', code: 'OWN', garageId },
-    ]) {
+  it('should keep the code and the default intervals for the shared types', async () => {
+    const own = { label: 'Propre', garageId };
+    for (const [data, constraint] of [
+      [{ label: 'Commun sans code' }, 'code_check'],
+      [{ ...own, code: 'OWN' }, 'code_check'],
+      [{ ...own, defaultIntervalKm: 80_000 }, 'default_interval_check'],
+    ] as const) {
       await expect(prisma.maintenanceType.create({ data })).rejects.toThrow(
-        'maintenance_types_code_check',
+        `maintenance_types_${constraint}`,
       );
     }
   });
