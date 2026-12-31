@@ -19,7 +19,7 @@ describe('Customers (e2e)', () => {
   async function createCustomer(lastName: string, client = staff, base = url) {
     const response = await client.http
       .post(base)
-      .send({ lastName, email: 'client@example.com' });
+      .send({ lastName, email: `${lastName}@example.com` });
     return response.body.id as string;
   }
   const attach = (customerId: string, client = staff, base = url) =>
@@ -101,6 +101,38 @@ describe('Customers (e2e)', () => {
       expect(response.status).toBe(400);
       expect(response.body.fields).toEqual(['email']);
     }
+  });
+
+  it('should keep one customer per email in a garage, even with simultaneous requests', async () => {
+    const create = (email: string, base = url, client = staff) =>
+      client.http.post(base).send({ lastName: 'Durand', email });
+
+    const results = await Promise.all(
+      ['paul@example.com', 'Paul@Example.com', ' paul@example.com '].map(
+        (email) => create(email),
+      ),
+    );
+    expect(
+      results.map(({ status }) => status).toSorted((a, b) => a - b),
+    ).toEqual([201, 409, 409]);
+    const refused = results.find(({ status }) => status === 409);
+    expect(refused?.body.code).toBe('CUSTOMER_ALREADY_EXISTS');
+
+    // Un homonyme est accepté, mais ne peut pas prendre l'email d'un autre
+    const namesake = await create('autre@example.com');
+    expect(namesake.status).toBe(201);
+    const updated = await staff.http
+      .patch(`${url}/${namesake.body.id}`)
+      .send({ email: 'paul@example.com' });
+    expect(updated.status).toBe(409);
+    // Un client peut garder son propre email
+    const unchanged = await staff.http
+      .patch(`${url}/${namesake.body.id}`)
+      .send({ email: 'autre@example.com' });
+    expect(unchanged.status).toBe(200);
+    // Un autre garage peut avoir le même client
+    const elsewhere = await create('paul@example.com', otherUrl, otherStaff);
+    expect(elsewhere.status).toBe(201);
   });
 
   it('should keep the customers of another garage out of reach', async () => {

@@ -147,7 +147,8 @@ model Customer {
 
   /// Référencé par Reminder, pour garantir que le client appartient au garage
   @@unique([id, garageId])
-  @@index([garageId])
+  /// Une seule fiche par client et par garage
+  @@unique([garageId, email])
   @@map("customers")
 }
 
