@@ -15,6 +15,7 @@ import { MaintenanceTypesModule } from './maintenance-types/maintenance-types.mo
 import { PrismaModule } from './prisma/prisma.module.js';
 import { UsersModule } from './users/users.module.js';
 import { VehiclesModule } from './vehicles/vehicles.module.js';
+import { WatchPointsModule } from './watch-points/watch-points.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -30,6 +31,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     MaintenanceTypesModule,
     MaintenanceRulesModule,
     InterventionsModule,
+    WatchPointsModule,
     // Traces distribuées, journaux corrélés, métriques des requêtes et des tâches,
     // suivi des erreurs, alertes, etc. S'inscrire sur https://observe.nestjs.com,
     // puis lancer `npx @nestjs/observe link` pour écrire les clés dans .env.
